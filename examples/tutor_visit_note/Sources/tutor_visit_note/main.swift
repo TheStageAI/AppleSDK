@@ -56,25 +56,36 @@ let embedder = try await EmbeddingPipeline(
 // Step 1: a transcript with who said what
 // ---------------------------------------------------------------------
 
-let samples = try AudioIO.load_wav(
-    path: input,
-    target_sample_rate: 16_000
-)
-let t_asr = Date()
-let result = try await asr.infer(
-    audio: samples,
-    config: ASRGenerationConfig(language: "en", timestamps: .WORD)
-)
-// The clinician speaks first, so the first speaker id is the clinician
-let first_speaker = result.speaker_turns.first?.speaker_id
-let lines = result.speaker_turns
-    .filter { $0.transcribed }
-    .map { turn -> String in
-        let who = turn.speaker_id == first_speaker
-            ? "Clinician"
-            : "Patient"
-        return "[\(clock(turn.start))] \(who): \(turn.text)"
+// A .txt input is a transcript already ("Clinician: ..." per line):
+// handy for testing the checks on written visits without audio.
+func transcribe(_ path: String) async throws -> [String] {
+    if path.hasSuffix(".txt") {
+        return try String(contentsOfFile: path, encoding: .utf8)
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
+    let samples = try AudioIO.load_wav(
+        path: path,
+        target_sample_rate: 16_000
+    )
+    let result = try await asr.infer(
+        audio: samples,
+        config: ASRGenerationConfig(language: "en", timestamps: .WORD)
+    )
+    // The clinician speaks first, so the first speaker id is the clinician
+    let first_speaker = result.speaker_turns.first?.speaker_id
+    return result.speaker_turns
+        .filter { $0.transcribed }
+        .map { turn -> String in
+            let who = turn.speaker_id == first_speaker
+                ? "Clinician"
+                : "Patient"
+            return "[\(clock(turn.start))] \(who): \(turn.text)"
+        }
+}
+let t_asr = Date()
+let lines = try await transcribe(input)
 print("transcript: \(lines.count) lines, asr \(seconds(since: t_asr)) s\n")
 for line in lines {
     print(line)
@@ -91,6 +102,8 @@ let note_prompt = """
     A: the clinician's assessment. P: the plan the clinician stated.
     One short fact per line. Use only what is said in the transcript.
     If a section has nothing, write "S: not discussed".
+    Write the note once, with all four sections S, O, A and P, each at
+    least one line.
     """
 
 // Thinking is off, but LFM3 can still write some (a stray </think>
@@ -142,10 +155,17 @@ let draft = answer(llm.infer(
 ))
 print("\ndraft (\(llm_repo), \(seconds(since: t_llm)) s):\n\(draft)")
 
-var note = draft
-    .split(separator: "\n")
-    .map { $0.trimmingCharacters(in: .whitespaces) }
-    .filter { !$0.isEmpty }
+// A small model can write the note twice: keep the first one, up to
+// the first "S:" after a "P:" line.
+var note: [String] = []
+var saw_plan = false
+for raw in draft.split(separator: "\n") {
+    let line = raw.trimmingCharacters(in: .whitespaces)
+    if line.isEmpty { continue }
+    if saw_plan && line.hasPrefix("S:") { break }
+    if line.hasPrefix("P:") { saw_plan = true }
+    note.append(line)
+}
 if add_test_lines {
     // Wrong on purpose: an easy case and a hard case (see the tutorial)
     note.append("P: Ordered a chest X-ray.")
@@ -161,6 +181,7 @@ struct Check {
     let best: Float
     let source: String
     let numbers_ok: Bool
+    let missing: [String]
     let flagged: Bool
 }
 
@@ -182,12 +203,14 @@ for line in note {
         }
     }
     let numbers_ok = numbers_appear(in: line, transcript: lines)
+    let missing = terms_missing(in: line, transcript: lines)
     checks.append(Check(
         line: line,
         best: best,
         source: source,
         numbers_ok: numbers_ok,
-        flagged: best < threshold || !numbers_ok
+        missing: missing,
+        flagged: best < threshold || !numbers_ok || !missing.isEmpty
     ))
 }
 
@@ -198,7 +221,10 @@ for line in note {
 let flagged = checks.filter { $0.flagged }
 print("\n\(flagged.count) line(s) to check (threshold \(threshold)):")
 for c in flagged {
-    let why = c.numbers_ok ? "no close line" : "a number nobody said"
+    let why = !c.numbers_ok ? "a number nobody said"
+        : !c.missing.isEmpty
+            ? "never said: " + c.missing.joined(separator: ", ")
+            : "no close line"
     print("! \(c.line)\n    \(why); best \(fmt(c.best)): \(c.source)")
 }
 print("\nall lines:")
@@ -233,6 +259,38 @@ func numbers_appear(in line: String, transcript: [String]) -> Bool {
         }
     }
     return true
+}
+
+// Every drug or test the line names must appear in the transcript.
+// Generic lists: drug-name endings and common tests, not tuned to any
+// visit. Embeddings see "amoxicillin" and "azithromycin" as close.
+func terms_missing(in line: String, transcript: [String]) -> [String] {
+    let endings = ["pril", "olol", "sartan", "statin", "mab", "cillin",
+        "mycin", "oxacin", "azole", "prazole", "tidine", "dipine", "formin",
+        "gliptin", "lukast", "terol", "sone", "olone", "cycline", "vir",
+        "parin", "xaban", "semide", "thiazide", "zepam", "zolam", "oxetine",
+        "profen", "fenac", "coxib", "caine", "setron"]
+    let drug_pattern = try! Regex(
+        "(?i)\\b[a-z]{3,}(" + endings.joined(separator: "|") + ")\\b"
+    )
+    let tests = ["a1c", "ekg", "ecg", "echocardiogram", "mri", "ct scan",
+        "x-ray", "ultrasound", "biopsy", "cbc", "lipid panel", "colonoscopy",
+        "mammogram", "urinalysis", "stress test", "tsh", "psa", "troponin",
+        "blood work"]
+    let all = transcript.joined(separator: " ").lowercased()
+    let low = line.lowercased()
+    var named = line.matches(of: drug_pattern)
+        .map { String(line[$0.range]).lowercased() }
+    named += tests.filter { low.contains($0) }
+    // "x-ray" said as "xray" or "x ray" still counts
+    func said(_ t: String) -> Bool {
+        let loose = t.replacingOccurrences(of: "-", with: "")
+        let squashed = all
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: " ", with: "")
+        return all.contains(t) || squashed.contains(loose)
+    }
+    return Array(Set(named.filter { !said($0) })).sorted()
 }
 
 func clock(_ s: Double) -> String {

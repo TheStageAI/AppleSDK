@@ -22,7 +22,7 @@ guard args.count >= 3 else {
 let input = args[1]
 let output = args[2]
 let language = args.count > 3 ? args[3] : "en"
-let llm_repo = env["LLM"] ?? "TheStageAI/LFM3-1.7B"
+let llm_repo = env["LLM"] ?? "TheStageAI/gemma-4-E2B-it"
 
 try await TheStageAI.shared.initialize(api_token: token)
 
@@ -105,79 +105,61 @@ let lines = merged.map {
 // Step 4: summary and next steps (map, then reduce)
 // ---------------------------------------------------------------------
 
+// Both prompts end with one generic line for the next-steps format.
+let steps_rule = """
+
+    Write every next step on its own line in exactly this form: \
+    "- [ ] " (dash, space, empty checkbox, space), then the owner's \
+    name, a colon, and the task. Example line:
+    - [ ] Dana: send the revised quote by Friday
+    Never put the owner inside the brackets. Add a deadline only if \
+    one was said.
+    """
 let map_prompt = """
     You write the recap of a sales call. From this part of a \
     transcript, write:
     - 3 to 6 short bullet points: the customer's problem, numbers, \
     budget, timeline and decisions
-    - next steps as "- [ ] Owner: task" (Owner is the speaker who \
-    agreed to do it)
-    Use only what the transcript says. No introduction.
-    """
+    - next steps as "- [ ] Owner: task, deadline", only for things a \
+    speaker said "I'll" do; the owner is that speaker
+    Say what was decided and any numbers that were agreed. Keep \
+    numbers, amounts and dates exactly as said. Use only what the \
+    transcript says. No introduction.
+    """ + steps_rule
 let reduce_prompt = """
     Merge these partial recaps into one recap with exactly two \
     sections:
     ## Summary
-    (at most 6 bullet points)
+    (at most 6 bullet points; say what was decided and any numbers \
+    that were agreed)
     ## Next steps
     (one "- [ ] Owner: task" per line, no duplicates)
-    Use only what the recaps say.
-    """
+    Keep every number and date and every owner as the recaps \
+    give them. Use only what the recaps say.
+    """ + steps_rule
 
-let llm = try await TSLLM(
-    engines_path: llm_repo,
-    // the Neural Engine (TSLLM's default device is "gpu")
-    device: "npu",
-    max_context_size: 4096
-)
-defer { llm.release() }
+// Gemma 4 E2B opens through TSVLM (text only for now) and runs on the
+// Neural Engine by default.
+let llm = try await TSVLM(engines_path: llm_repo)
 
-// Thinking is off, but LFM3 can still write some (a stray </think>
-// or an unclosed <think>): never show it to the user.
-func strip_thinking(_ s: String) -> String {
-    var t = s
-    // keep only what follows the last </think>
-    if let end = t.range(of: "</think>", options: .backwards) {
-        t = String(t[end.upperBound...])
-    }
-    // an unclosed <think> holds no answer: drop it to the end
-    if let start = t.range(of: "<think>") {
-        t = String(t[..<start.lowerBound])
-    }
-    return t.trimmingCharacters(in: .whitespacesAndNewlines)
-}
-
-func answer(_ r: LLMResult) -> String {
-    strip_thinking(r.final_text)
-}
-
-// No fixed output cap: the reply (thinking included) may use all the
-// context the prompt leaves free. 64 tokens cover the chat template.
-func room(_ llm: TSLLM, _ texts: String...) -> Int {
-    llm.max_cache_len - texts.map { llm.count_tokens($0) }.reduce(0, +) - 64
-}
-
-// Greedy, thinking off: on long transcripts thinking can fill the
-// whole context before the answer starts.
 var config = llm.generation_defaults
+config.max_new_tokens = 400
+// The config defaults to thinking on: turn it off
 config.enable_thinking = false
-// The pack decodes greedily. Speculative decoding changes LFM3's
-// greedy output in SDK 1.6.0, so keep it off.
-config.speculative_decoding = false
+// Greedy: the same transcript gives the same notes
+config.sampling.temperature = 0
 
 @MainActor
-func ask(_ prompt: String, _ system: String) -> String {
-    var c = config
-    c.max_new_tokens = room(llm, prompt, system)
-    return answer(
-        llm.infer(prompt: prompt, system_prompt: system, config: c))
+func ask(_ prompt: String, _ system: String) throws -> String {
+    try llm.infer(prompt: prompt, system_prompt: system, config: config)
+        .text.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 let t_llm = Date()
-let partials = chunks(lines, max_chars: 6_000).map {
-    ask($0, map_prompt)
+let partials = try chunks(lines, max_chars: 6_000).map {
+    try ask($0, map_prompt)
 }
-let summary = ask(partials.joined(separator: "\n\n"), reduce_prompt)
+let summary = try ask(partials.joined(separator: "\n\n"), reduce_prompt)
 print("llm: \(seconds(since: t_llm)) s, \(partials.count) chunk(s)")
 
 // ---------------------------------------------------------------------

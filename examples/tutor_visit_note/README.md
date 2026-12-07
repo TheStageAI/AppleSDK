@@ -15,7 +15,7 @@ flags the lines it cannot back up, so the clinician reads only those.
 | Platform | Mac with Apple silicon, macOS 15+ |
 | SDK | `1.6.0` (SwiftPM tag, see `Package.swift` and `VERSION`) |
 | Models | Silero VAD, TheWhisper Large V3 Turbo, Nemotron-3 Diarization, speaker-id-v2, LFM3-1.7B, EmbeddingGemma 2 (downloaded on the first run) |
-| Input | A WAV of the visit; the clinician speaks first |
+| Input | A WAV of the visit (the clinician speaks first), or a `.txt` transcript with one `Clinician: ...` or `Patient: ...` line per turn |
 
 This is a drafting aid, not a medical device.
 
@@ -48,6 +48,12 @@ adds two lines that are wrong on purpose:
 
 Both must be flagged and none of the model's own correct lines. Move
 the threshold with `THRESHOLD=0.5` (default `0.45`).
+
+Three checks run on every line: the closest transcript line must score
+at least the threshold, every number must appear in the transcript, and
+every drug or test the line names (by common drug-name endings such as
+-pril, -olol or -statin, and a list of common tests) must appear in the
+transcript.
 
 ## Options
 

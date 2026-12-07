@@ -25,8 +25,8 @@ EC ****8812
 BON-NR 004821
 """#
     static let expense_shot_assistant = #"{"merchant":"APOTHEKE AM BAHNHOF","total":8.49,"currency":"EUR","date_printed":"03.11.25"}"#
-    static let starbucks_ocr = #"""
-STARBUCKS COFFEE ITALY S.R.L.
+    static let cafe_ocr = #"""
+CAFFE CENTRALE MILANO S.R.L.
 ROMA TERMINI - VIA GIOBERTI
 P.I. 01234560966
 

@@ -24,13 +24,13 @@
   <text class="ttl" x="28" y="22">New expense</text>
   <text class="sec" x="28" y="52">PASTED TEXT</text>
   <rect class="card" x="28" y="62" width="244" height="67" rx="14"/>
-  <text class="m" x="40" y="82">STARBUCKS #1042</text>
+  <text class="m" x="40" y="82">CORNER CAFE #1042</text>
   <text class="m" x="40" y="99">Latte  $6.45</text>
   <text class="m" x="40" y="116">12/03/2026 09:12</text>
   <text class="sec" x="28" y="151">EXTRACTED</text>
   <rect class="card" x="28" y="161" width="244" height="67" rx="14"/>
   <text class="dim" x="40" y="181">Merchant</text>
-  <text class="b" x="102" y="181">Starbucks</text>
+  <text class="b" x="102" y="181">Corner Cafe</text>
   <rect class="hl" x="34" y="186" width="232" height="17" rx="4"/>
   <text class="dim" x="40" y="198">Amount</text>
   <text class="t" x="102" y="198">6.45 USD</text>

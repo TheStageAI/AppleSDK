@@ -87,7 +87,7 @@ func run_guide_1(llm_engine: LLMChatEngine, llm: TSLLM) async throws {
     try await expense_ticket(
         llm_engine: llm_engine, config: config,
         label: "ticket 1 — want 8.80 / 14/O8/2026",
-        ocr: Recipes.starbucks_ocr
+        ocr: Recipes.cafe_ocr
     )
     try await expense_ticket(
         llm_engine: llm_engine, config: config,

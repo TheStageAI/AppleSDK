@@ -689,8 +689,8 @@ let pastedText: String = pasteField.text
 let engine = LLMChatEngine(llm: llm)
 let result = try await engine.infer(
     messages: [
-        .user("STARBUCKS #1042  $6.45  12/03/2026"),
-        .assistant(#"{"merchant":"Starbucks","amount":6.45,"currency":"USD","date":"2026-12-03"}"#),
+        .user("CORNER CAFE #1042  $6.45  12/03/2026"),
+        .assistant(#"{"merchant":"Corner Cafe","amount":6.45,"currency":"USD","date":"2026-12-03"}"#),
         .user(pastedText),
     ],
     system_prompt: SYSTEM,
@@ -721,9 +721,9 @@ await for (final chunk in TheStageFlutterSDK.infer_stream(
   model_name: 'llm',
   input_json: {
     'messages': [
-      {'role': 'user', 'content': 'STARBUCKS #1042  \$6.45  12/03/2026'},
+      {'role': 'user', 'content': 'CORNER CAFE #1042  \$6.45  12/03/2026'},
       {'role': 'assistant', 'content':
-        '{"merchant":"Starbucks","amount":6.45,"currency":"USD","date":"2026-12-03"}'},
+        '{"merchant":"Corner Cafe","amount":6.45,"currency":"USD","date":"2026-12-03"}'},
       {'role': 'user', 'content': pastedText},
     ],
     'system_prompt': system,

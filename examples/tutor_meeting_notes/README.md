@@ -11,7 +11,7 @@ said what.
 | --- | --- |
 | Platform | Mac with Apple silicon, macOS 15+ |
 | SDK | `1.6.0` (SwiftPM tag, see `Package.swift` and `VERSION`) |
-| Models | Silero VAD, TheWhisper Large V3 Turbo, Nemotron-3 Diarization, speaker-id-v2, LFM3-1.7B (downloaded on the first run, about 3 GB) |
+| Models | Silero VAD, TheWhisper Large V3 Turbo, Nemotron-3 Diarization, speaker-id-v2, Gemma 4 E2B (downloaded on the first run) |
 | Input | Any WAV; it is resampled to 16 kHz mono |
 
 ## Run
@@ -38,7 +38,7 @@ stores, a March start under 2,000 a month, and a proposal by Friday.
 - `AudioIO.load_wav`: any WAV to 16 kHz mono `Float`
 - `ASREngine` with `speakers: .conversation(...)`: one call returns
   `speaker_turns`, each transcribed on its own audio
-- `TSLLM.infer` with greedy decoding, map then reduce over long text
+- `TSVLM.infer` (Gemma 4 E2B, text only) with greedy decoding, map then reduce over long text
 
 The code follows the tutorial's steps in order (`Step 1` ... `Step 5`
 comments in `main.swift`).

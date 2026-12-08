@@ -227,6 +227,7 @@ let item_problem_words = [
     "missing", "wrong", "incorrect", "not in the bag", "left out",
     "forgot", "didn't get", "did not get", "didn't receive",
     "did not receive", "never got", "never came", "instead of",
+    "wasn't there", "was not there", "weren't there", "not included",
 ]
 
 @MainActor @Sendable
@@ -256,19 +257,19 @@ let propose_refund = Tool(
             reason: call.arguments["reason"] as? String ?? ""
         )
         print("  [tool] propose_refund(\(draft.order_id), \(draft.items))")
-        // only after the user said an item was missing or wrong;
-        // anything else goes to a human agent
-        guard await user_reported_item_problem() else {
-            print("  draft refused: no missing or wrong item reported")
-            return #"{"ok":false,"error":"a refund needs the customer to "#
-                + #"report a missing or wrong item; offer a human agent"}"#
-        }
         // the app checks the draft against the order before the user
         // sees it, with the same rules as the gateway; a refused draft
         // goes back to the model, which explains it
         if let problem = try await refund_problem(draft, gateway) {
             print("  draft refused: \(problem)")
             return #"{"ok":false,"error":"\#(problem)"}"#
+        }
+        // then only after the user said an item was missing or wrong;
+        // anything else goes to a human agent
+        guard await user_reported_item_problem() else {
+            print("  draft refused: no missing or wrong item reported")
+            return #"{"ok":false,"error":"a refund needs the customer to "#
+                + #"report a missing or wrong item; offer a human agent"}"#
         }
         await show_refund(draft)
         return #"{"ok":true,"shown_to_user":true}"#

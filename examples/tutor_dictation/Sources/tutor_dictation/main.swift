@@ -47,16 +47,23 @@ let grey = "\u{1B}[90m"
 let reset = "\u{1B}[0m"
 let clear_line = "\r\u{1B}[2K"
 
-// Subscribe before start(): nothing emitted earlier is replayed
+// Subscribe before start(): nothing emitted earlier is replayed.
+// `committed` is the whole session so far, earlier turns included, and
+// is never rewritten: each line shows only what came after the last
+// pause, so earlier lines are not printed again.
 let listener = Task {
     var lines = 0
+    var done = ""  // committed text already on finished lines
     for await turn in engine.turns.recv() {
-        let live = turn.end_of_turn ? "" : turn.hypothesis
-        print(clear_line + turn.committed + grey + live + reset,
-              terminator: "")
+        let fresh = turn.committed.dropFirst(done.count)
+            .trimmingCharacters(in: .whitespaces)
+        let live = turn.end_of_turn || turn.hypothesis.isEmpty
+            ? "" : (fresh.isEmpty ? "" : " ") + turn.hypothesis
+        print(clear_line + fresh + grey + live + reset, terminator: "")
         if turn.end_of_turn {
             print()
-            lines += 1
+            done = turn.committed
+            if !fresh.isEmpty { lines += 1 }
         }
     }
     return lines

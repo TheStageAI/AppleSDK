@@ -217,6 +217,25 @@ func show_refund(_ draft: RefundDraft) async {
     pending_refund = draft
 }
 
+// The user's own messages in this conversation
+var user_messages: [String] = []
+
+// A refund draft needs the user to have said an item was missing or
+// wrong (a double charge or a late order is for a human agent). A
+// small, general word list; widen it for your app and languages.
+let item_problem_words = [
+    "missing", "wrong", "incorrect", "not in the bag", "left out",
+    "forgot", "didn't get", "did not get", "didn't receive",
+    "did not receive", "never got", "never came", "instead of",
+]
+
+@MainActor @Sendable
+func user_reported_item_problem() async -> Bool {
+    let said = user_messages.joined(separator: "\n").lowercased()
+        .replacingOccurrences(of: "\u{2019}", with: "'")
+    return item_problem_words.contains { said.contains($0) }
+}
+
 let propose_refund = Tool(
     name: "propose_refund",
     description: "Show the user a refund request to confirm. Use for "
@@ -237,6 +256,13 @@ let propose_refund = Tool(
             reason: call.arguments["reason"] as? String ?? ""
         )
         print("  [tool] propose_refund(\(draft.order_id), \(draft.items))")
+        // only after the user said an item was missing or wrong;
+        // anything else goes to a human agent
+        guard await user_reported_item_problem() else {
+            print("  draft refused: no missing or wrong item reported")
+            return #"{"ok":false,"error":"a refund needs the customer to "#
+                + #"report a missing or wrong item; offer a human agent"}"#
+        }
         // the app checks the draft against the order before the user
         // sees it, with the same rules as the gateway; a refused draft
         // goes back to the model, which explains it
@@ -419,6 +445,7 @@ print("Try: where is my pizza? / the lemonade from yesterday was missing")
 while true {
     print("\nyou> ", terminator: "")
     guard let line = readLine(), !line.isEmpty else { break }
+    user_messages.append(line)
     print("bot> ", terminator: "")
     var said = await ask(line)
     if said.isEmpty {

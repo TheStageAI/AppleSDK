@@ -121,13 +121,21 @@ func checked(_ raw: String, _ clean: String) -> String {
 // ---------------------------------------------------------------------
 
 let listener = Task {
+    // `committed` is the whole session so far, earlier turns included:
+    // clean only the part that came after the last pause
+    var sent = ""
     for await turn in engine.turns.recv() {
+        let fresh = turn.committed.dropFirst(sent.count)
+            .trimmingCharacters(in: .whitespaces)
         // live words in grey while the sentence is open
-        print(clear_line + grey + turn.committed + turn.hypothesis + reset,
+        let gap = fresh.isEmpty || turn.hypothesis.isEmpty ? "" : " "
+        print(clear_line + grey + fresh + gap + turn.hypothesis + reset,
               terminator: "")
-        if turn.end_of_turn, !turn.committed.isEmpty {
-            print(clear_line + grey + "said:  " + turn.committed + reset)
-            print("wrote: " + finish(turn.committed))
+        if turn.end_of_turn {
+            sent = turn.committed
+            guard !fresh.isEmpty else { continue }
+            print(clear_line + grey + "said:  " + fresh + reset)
+            print("wrote: " + finish(fresh))
         }
     }
 }

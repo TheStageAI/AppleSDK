@@ -37,6 +37,9 @@ Try:
   `pending_review`.
 - `how long do refunds take?` answers from the help articles.
 - `show me order B-2001`: another user's order; the gateway returns 404.
+- `I was charged twice for my pizza`: no refund draft. A draft needs the
+  user to say an item was missing or wrong; anything else goes to a
+  human agent.
 
 `USER_SESSION=dev-ben` signs in as the other user. `GATEWAY_URL` points
 at another gateway.

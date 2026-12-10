@@ -57,7 +57,7 @@ from .llm import (
 from .tools import Tool
 from .vlm import TSVLM
 
-__version__ = "1.6.0"
+__version__ = "1.6.3"
 
 
 async def initialize(api_token: str, hf_token: str | None = None) -> None:

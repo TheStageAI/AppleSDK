@@ -51,7 +51,7 @@ the calls are identical.
 
 | Model | HF repo | Base | Device | Fleet pin |
 |---|---|---|---|---|
-| TheWhisper Large V3 Turbo | `TheStageAI/thewhisper-large-v3-turbo` | Whisper-large-v3-turbo | NPU | v1.6 |
+| TheWhisper Large V3 Turbo | `TheStageAI/thewhisper-large-v3-turbo` | Whisper-large-v3-turbo | NPU | v1.6.1 |
 | Qwen3-ASR 0.6B | `TheStageAI/Qwen3-ASR-0.6B` | 0.6B | NPU | v1.6 |
 | Parakeet-TDT 0.6B v3 | `TheStageAI/parakeet-tdt-0.6b-v3` | parakeet-tdt-0.6b-v3 | NPU | v1.6 |
 
@@ -370,6 +370,7 @@ for (final w in result.words ?? const <ASRWord>[]) {
 | `language_detection` | `false` | `true` decodes each window without a language and reports the one it hears, whatever `language` says. Prefer `language: "auto"`: only it gives a long file and a live session one language. |
 | `text_context` | `.NONE` | `.SUBMITTED` puts `context_text` in front of the decode, so names and terms you already accepted are spelled the same way. TheWhisper and Qwen3-ASR; Parakeet refuses it (`ASRError.TEXT_CONTEXT_UNSUPPORTED`). |
 | `context_text` | `""` | The text for `text_context: .SUBMITTED`. Only text that will not change — never a live hypothesis. |
+| `keywords` | `[]` | Words and names to spell as written when they are heard: `["Jensen Huang", "Edgent"]`. The list is sent with every window of a file and every pass of a live session, in front of any `context_text`. Put the most important entries first: the list holds about 20 full names or 35 single words (the exact count depends on the model; `keyword_fit(_:)` reports it), and entries that do not fit are dropped from the end. Keep it short: a longer list slows transcription, and unrelated entries weaken the ones that matter. An entry with a comma reads as two entries. An entry is written in the form you give it, so in an inflected language a nominative entry can replace the case that was spoken. TheWhisper and Qwen3-ASR read the list; Parakeet refuses a non-empty one (`ASRError.KEYWORDS_UNSUPPORTED`). Check `capabilities.keywords` before sending a list; `keyword_fit(_:)` on the pipeline or the engine tells how many entries of your list the loaded model keeps. Qwen3-ASR holds a longer list than TheWhisper (about 35 names and terms). A keyword that is not spoken is normally ignored, but a list of only unrelated words can replace a similar-sounding word. |
 | `speculative_decoding` | `nil` (pack policy) | Qwen3-ASR packs that ship a drafter transcribe faster with the same text. `false` forces plain decoding; `true` is the same as `nil` — a pack without a drafter decodes plain, never fails (`metrics.spec_steps` is 0 then). |
 
 > [!NOTE]
@@ -512,7 +513,7 @@ policy for the loaded model; most apps never set it.
 | Algorithm | Runs on | Behaviour |
 |---|---|---|
 | `THESTAGE_V5` | Models with measured word timing (TheWhisper and Parakeet — their default) | Commits a sentence at a time, so punctuation and casing are right and text stops flickering. |
-| `THESTAGE_V5_5` | Models with measured word timing (opt-in) | `THESTAGE_V5` with faster commits: the first decode after 0.75 s of speech, three agreeing decodes, a word may lock 0.5 s behind live audio. On `ASREngine(config:)` it also ends turns with SmartTurn (set `TSAgentConfig.turn_detector`) and, with speakers, routes overlapping speech to both speakers. Every part yields to a field you set. |
+| `THESTAGE_V5_5` | Models with measured word timing (opt-in) | `THESTAGE_V5` with faster commits: the first decode after 0.75 s of speech, three agreeing decodes, a word may lock 0.5 s behind live audio. On `ASREngine(config:)` with speakers it also routes overlapping speech to both speakers; a turn ends on silence. In `TSVoiceAgent` it ends turns with SmartTurn (set `TSAgentConfig.turn_detector`). Every part yields to a field you set. |
 | `THESTAGE_V6` | Models with measured word timing (opt-in) | Rewrites the open region on every accepted decode and commits at a sentence, an agreement, a pause or a window cut. |
 | `NAIVE` | Any streaming model (Qwen3-ASR default) | Commits the longest prefix that repeated decodes agree on. Simple and portable; more rewriting on screen. |
 

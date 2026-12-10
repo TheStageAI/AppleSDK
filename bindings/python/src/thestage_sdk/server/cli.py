@@ -126,8 +126,8 @@ def _serve_arguments(p: argparse.ArgumentParser) -> None:
     )
     p.add_argument(
         "--turn-detector",
-        default=defaults.turn_detector,
-        help="realtime turn detector repo, or none to end turns on silence",
+        default=defaults.turn_detector or "none",
+        help="realtime turn detector repo; none (the default) ends turns on silence",
     )
     p.add_argument(
         "--aec",
@@ -166,8 +166,7 @@ def serve(args: argparse.Namespace) -> int:
     Returns
     -------
     code: int
-        2 without a token, with a network host and no ``--api-key``, or with V5.5
-        and no turn detector.
+        2 without a token, or with a network host and no ``--api-key``.
     """
     logging.basicConfig(
         level=args.log_level, format="%(asctime)s %(levelname)s %(message)s"
@@ -180,12 +179,6 @@ def serve(args: argparse.Namespace) -> int:
         print(
             f"--host {args.host} is reachable from the network: set --api-key",
             file=sys.stderr,
-        )
-        return 2
-
-    if args.streaming_algorithm == "THESTAGE_V5_5" and args.turn_detector == "none":
-        print(
-            "--streaming-algorithm THESTAGE_V5_5 needs a --turn-detector", file=sys.stderr
         )
         return 2
 

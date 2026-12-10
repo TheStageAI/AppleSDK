@@ -710,6 +710,10 @@ await agent.update_turn_config(eot_threshold: 0.7)
 - `DefaultTools.phone` — dial / maps / SMS via system UI.
 - `TSLocalLLMProvider(model_path:tools:system_prompt:)` with
   `DefaultTools.voice_system_prompt`.
+- `TSLocalLLMProvider(..., thinking: true)` on a model that reasons (LFM3, Qwen3) if
+  the assistant calls a tool when nobody asked, for example answers "Hey" with the
+  time. The model then decides about tools in its reasoning. The reasoning is not
+  spoken; the reply starts a little later. Off by default.
 - `agent.events` `.tool_started` / `.tool_ended` — show a chip.
 - Flutter: `'llm_tools': 'voice' | 'web' | 'phone'` from the built-in
   catalog.

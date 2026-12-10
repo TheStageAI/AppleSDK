@@ -249,11 +249,15 @@ final public class LLMChatEngine : TheStageCore.ChatEngine, @unchecked Swift.Sen
   final public func infer_stream(messages: [TheStageCore.ChatMessage], system_prompt: Swift.String?, tools: [TheStageCore.Tool], config: TheStageCore.LLMGenerationConfig?) throws -> _Concurrency.AsyncStream<TheStageCore.LLMStreamEvent>
   public static let tool_round_reserve: Swift.Int
   final public func fit_messages(_ messages: [TheStageCore.ChatMessage], system_prompt: Swift.String?, tools: [TheStageCore.Tool], config: TheStageCore.LLMGenerationConfig?) -> [TheStageCore.ChatMessage]
+  final public var generation_defaults: TheStageCore.LLMGenerationConfig {
+    get
+  }
+  final public func prompt_tokens(messages: [TheStageCore.ChatMessage], system_prompt: Swift.String?, tools: [TheStageCore.Tool]) -> Swift.Int
 }
 extension TheStageCore.TSLLM {
   final public func chat_session(system_prompt: Swift.String? = nil, tools: [TheStageCore.Tool] = [], memory: TheStageCore.TSChatMemoryKind = .SLIDING(
             max_turns: TSSlidingWindowMemory.product_max_turns
-        ), thinking: Swift.Bool = false) -> TheStageCore.TSChatSession
+        ), thinking: Swift.Bool = false, tool_result_max_chars: Swift.Int? = nil) -> TheStageCore.TSChatSession
 }
 public protocol TSChatMemory : Swift.Sendable {
   mutating func append(_ message: TheStageCore.ChatMessage)
@@ -275,7 +279,9 @@ public struct TSSlidingWindowMemory : TheStageCore.TSChatMemory, Swift.Sendable 
   public static let min_keep_turns: Swift.Int
   public static let min_answer_tokens: Swift.Int
   public var max_turns: Swift.Int
-  public init(max_turns: Swift.Int = product_max_turns)
+  public var trim_turns: Swift.Int?
+  public init(max_turns: Swift.Int = product_max_turns, trim_turns: Swift.Int? = nil)
+  public static func default_trim_turns(max_turns: Swift.Int) -> Swift.Int
   public var count: Swift.Int {
     get
   }
@@ -331,9 +337,17 @@ public struct ChatMessage : @unchecked Swift.Sendable {
   }
   public func to_template_message() -> TheStageCore.ChatTemplate.Message
 }
+public struct TSChatSummary : Swift.Sendable {
+  public let text: Swift.String
+  public let tokens_before: Swift.Int
+  public let tokens_after: Swift.Int
+  public let summary_tokens: Swift.Int
+}
 final public class TSChatSession : @unchecked Swift.Sendable {
   final public var system_prompt: Swift.String?
   final public var tools: [TheStageCore.Tool]
+  final public var tool_result_max_chars: Swift.Int?
+  final public var keep_tool_rounds: Swift.Bool
   final public var capabilities: TheStageCore.ChatEngineCapabilities {
     get
   }
@@ -354,7 +368,7 @@ final public class TSChatSession : @unchecked Swift.Sendable {
   }
   public init(engine: any TheStageCore.ChatEngine, system_prompt: Swift.String? = nil, tools: [TheStageCore.Tool] = [], memory: TheStageCore.TSChatMemoryKind = .SLIDING(
             max_turns: TSSlidingWindowMemory.product_max_turns
-        ))
+        ), tool_result_max_chars: Swift.Int? = nil)
   @objc deinit
   final public func infer(user_request: Swift.String, config: TheStageCore.LLMGenerationConfig? = nil) async throws -> TheStageCore.LLMResult
   final public func infer_stream(user_request: Swift.String, config: TheStageCore.LLMGenerationConfig? = nil) throws -> _Concurrency.AsyncStream<TheStageCore.LLMStreamEvent>
@@ -369,6 +383,10 @@ final public class TSChatSession : @unchecked Swift.Sendable {
   final public func submit_stream(config: TheStageCore.LLMGenerationConfig? = nil) throws -> _Concurrency.AsyncStream<TheStageCore.LLMStreamEvent>
   final public func infer(_ message: TheStageCore.ChatMessage, config: TheStageCore.LLMGenerationConfig? = nil) async throws -> TheStageCore.LLMResult
   final public func infer_stream(_ message: TheStageCore.ChatMessage, config: TheStageCore.LLMGenerationConfig? = nil) throws -> _Concurrency.AsyncStream<TheStageCore.LLMStreamEvent>
+  final public var context_tokens: Swift.Int? {
+    get
+  }
+  final public func summarise(config: TheStageCore.LLMGenerationConfig? = nil) async throws -> TheStageCore.TSChatSummary?
   final public func clear()
   final public func cancel_in_flight()
 }
@@ -910,6 +928,9 @@ public protocol ASRCapabilities : Swift.Sendable {
   var max_window_s: Swift.Double { get }
   var streaming_algorithm: TheStageCore.ASRStreamingAlgorithm { get }
   var measured_word_times: Swift.Bool { get }
+  var keywords: Swift.Bool { get }
+  var keyword_token_limit: Swift.Int { get }
+  var transcript_modes: [TheStageCore.ASRTranscriptMode] { get }
 }
 extension TheStageCore.ASRCapabilities {
   @available(*, deprecated, message: "use audio_stream")
@@ -917,6 +938,15 @@ extension TheStageCore.ASRCapabilities {
     get
   }
   public var measured_word_times: Swift.Bool {
+    get
+  }
+  public var keywords: Swift.Bool {
+    get
+  }
+  public var keyword_token_limit: Swift.Int {
+    get
+  }
+  public var transcript_modes: [TheStageCore.ASRTranscriptMode] {
     get
   }
 }
@@ -932,14 +962,17 @@ public struct ASRCapabilitySet : TheStageCore.ASRCapabilities, Swift.Codable, Sw
   public var max_window_s: Swift.Double
   public var streaming_algorithm: TheStageCore.ASRStreamingAlgorithm
   public var measured_word_times: Swift.Bool
+  public var keywords: Swift.Bool
+  public var keyword_token_limit: Swift.Int
+  public var transcript_modes: [TheStageCore.ASRTranscriptMode]
   @available(*, deprecated, message: "use audio_stream")
   public var streaming: Swift.Bool {
     get
     set
   }
-  public init(word_timestamps: Swift.Bool, segment_timestamps: Swift.Bool, streaming: Swift.Bool, max_window_s: Swift.Double, text_context: Swift.Bool, measured_word_times: Swift.Bool = false, audio_stream: Swift.Bool? = nil, text_stream: Swift.Bool = true, sample_rate: Swift.Int = 16_000, language_detection: Swift.Bool = true, language_codes: [Swift.String] = [], streaming_algorithm: TheStageCore.ASRStreamingAlgorithm? = nil)
-  public func encode(to encoder: any Swift.Encoder) throws
+  public init(word_timestamps: Swift.Bool, segment_timestamps: Swift.Bool, streaming: Swift.Bool, max_window_s: Swift.Double, text_context: Swift.Bool, measured_word_times: Swift.Bool = false, audio_stream: Swift.Bool? = nil, text_stream: Swift.Bool = true, sample_rate: Swift.Int = 16_000, language_detection: Swift.Bool = true, language_codes: [Swift.String] = [], streaming_algorithm: TheStageCore.ASRStreamingAlgorithm? = nil, keywords: Swift.Bool = false, keyword_token_limit: Swift.Int = 0, transcript_modes: [TheStageCore.ASRTranscriptMode] = [])
   public init(from decoder: any Swift.Decoder) throws
+  public func encode(to encoder: any Swift.Encoder) throws
 }
 public enum ASRError : Swift.Error, Swift.Sendable, Swift.Equatable {
   case TIMESTAMPS_UNSUPPORTED(TheStageCore.ASRTimestampMode)
@@ -955,6 +988,8 @@ public enum ASRError : Swift.Error, Swift.Sendable, Swift.Equatable {
   case MODEL_NOT_FOUND(Swift.String)
   case INVALID_PIPELINE(Swift.String)
   case OVERLAP_INVALID
+  case KEYWORDS_UNSUPPORTED
+  case TRANSCRIPT_MODE_UNSUPPORTED(TheStageCore.ASRTranscriptMode)
   public static func == (a: TheStageCore.ASRError, b: TheStageCore.ASRError) -> Swift.Bool
 }
 extension TheStageCore.ASRError : Foundation.LocalizedError {
@@ -1017,6 +1052,19 @@ public enum ASREndpointCommit : Swift.String, Swift.Sendable, Swift.Codable, Swi
     get
   }
 }
+public enum ASRTranscriptMode : Swift.String, Swift.Sendable, Swift.Codable, Swift.CaseIterable {
+  case VERBATIM
+  case CLEAN
+  public init?(rawValue: Swift.String)
+  public typealias AllCases = [TheStageCore.ASRTranscriptMode]
+  public typealias RawValue = Swift.String
+  nonisolated public static var allCases: [TheStageCore.ASRTranscriptMode] {
+    get
+  }
+  public var rawValue: Swift.String {
+    get
+  }
+}
 public struct ASRGenerationConfig : Swift.Sendable {
   public var language: Swift.String
   public var timestamps: TheStageCore.ASRTimestampMode
@@ -1024,6 +1072,8 @@ public struct ASRGenerationConfig : Swift.Sendable {
   public var return_tokens: Swift.Bool
   public var text_context: TheStageCore.ASRTextContext
   public var context_text: Swift.String
+  public var keywords: [Swift.String]
+  public var transcript_mode: TheStageCore.ASRTranscriptMode?
   public var language_detection: Swift.Bool
   public var overlap: Swift.Double
   public var speculative_decoding: Swift.Bool?
@@ -1031,7 +1081,7 @@ public struct ASRGenerationConfig : Swift.Sendable {
     get
     set
   }
-  public init(language: Swift.String = "en", timestamps: TheStageCore.ASRTimestampMode = .WORD, max_new_tokens: Swift.Int? = nil, return_tokens: Swift.Bool = false, text_context: TheStageCore.ASRTextContext = .NONE, context_text: Swift.String = "", language_detection: Swift.Bool = false, overlap: Swift.Double = 0.2, speculative_decoding: Swift.Bool? = nil)
+  public init(language: Swift.String = "en", timestamps: TheStageCore.ASRTimestampMode = .WORD, max_new_tokens: Swift.Int? = nil, return_tokens: Swift.Bool = false, text_context: TheStageCore.ASRTextContext = .NONE, context_text: Swift.String = "", language_detection: Swift.Bool = false, overlap: Swift.Double = 0.2, speculative_decoding: Swift.Bool? = nil, keywords: [Swift.String] = [], transcript_mode: TheStageCore.ASRTranscriptMode? = nil)
 }
 extension TheStageCore.ASRGenerationConfig : Swift.Decodable {
   public init(from decoder: any Swift.Decoder) throws
@@ -1062,6 +1112,14 @@ public enum ASRGlue {
   public static func merge(words: [[TheStageCore.ASRWord]], starts_s: [Swift.Double], durations_s: [Swift.Double], glue: any TheStageCore.ASRTimestampGlue = ClockGlue()) -> (words: [TheStageCore.ASRWord], text: Swift.String)
   public static func stable(words: [[TheStageCore.ASRWord]], starts_s: [Swift.Double], durations_s: [Swift.Double], next_start_s: Swift.Double, glue: any TheStageCore.ASRTimestampGlue = ClockGlue()) -> [TheStageCore.ASRWord]
   public static func stitch_tokens(_ sequences: [[Swift.Int]], special_below: Swift.Int = Int.max) -> [Swift.Int]
+}
+public struct ASRKeywordFit : Swift.Sendable, Swift.Equatable {
+  public let given: Swift.Int
+  public let kept: Swift.Int
+  public let tokens: Swift.Int
+  public let limit: Swift.Int
+  public init(given: Swift.Int, kept: Swift.Int, tokens: Swift.Int, limit: Swift.Int)
+  public static func == (a: TheStageCore.ASRKeywordFit, b: TheStageCore.ASRKeywordFit) -> Swift.Bool
 }
 public protocol ASRTimingMetrics : Swift.Sendable {
   var audio_seconds: Swift.Double { get }
@@ -1136,6 +1194,7 @@ public struct ASRMetrics : TheStageCore.ASRTimingMetrics, TheStageCore.Inference
     get
   }
   @objc deinit
+  open func keyword_fit(_ keywords: [Swift.String]) -> TheStageCore.ASRKeywordFit
   final public func check(_ config: TheStageCore.ASRGenerationConfig) throws
   final public func infer(audio: [Swift.Float], config: TheStageCore.ASRGenerationConfig = ASRGenerationConfig(), glue: any TheStageCore.ASRTimestampGlue = ClockGlue(), silence: [Swift.Range<Swift.Int>]? = nil, progress: ((TheStageCore.ASRResult) -> Swift.Void)? = nil) throws -> TheStageCore.ASRResult
   open func release()
@@ -1358,6 +1417,14 @@ public struct VADConfig : Swift.Sendable {
     get
   }
 }
+@_hasMissingDesignatedInitializers final public class CohereTranscribePipeline : TheStageCore.ASRPipeline, @unchecked Swift.Sendable {
+  override final public var capabilities: TheStageCore.ASRCapabilitySet {
+    get
+  }
+  public init(engines_path: Swift.String, device: Swift.String = "npu", devices: [Swift.String : Swift.String]? = nil, revision: Swift.String? = nil, on_load_progress: TheStageCore.LoadProgressHandler? = nil) async throws
+  @objc deinit
+  override final public func release()
+}
 public enum ASRAgreementUnit : Swift.String, Swift.Sendable, Swift.Codable, Swift.CaseIterable {
   case WORD
   case TOKEN
@@ -1390,6 +1457,7 @@ public enum SentenceGate {
   override final public var capabilities: TheStageCore.ASRCapabilitySet {
     get
   }
+  override final public func keyword_fit(_ keywords: [Swift.String]) -> TheStageCore.ASRKeywordFit
   @objc deinit
   override final public func release()
 }
@@ -1524,6 +1592,10 @@ public enum ASRTheStageV6Kind : TheStageCore.ASRStreamAlgorithmKind {
   public static func unsupported_reason(_ capabilities: any TheStageCore.ASRCapabilities) -> Swift.String?
 }
 @_hasMissingDesignatedInitializers final public class WhisperPipeline : TheStageCore.ASRPipeline, @unchecked Swift.Sendable {
+  override final public var capabilities: TheStageCore.ASRCapabilitySet {
+    get
+  }
+  override final public func keyword_fit(_ keywords: [Swift.String]) -> TheStageCore.ASRKeywordFit
   final public var chunk_seconds: Swift.Int {
     get
   }
@@ -1604,6 +1676,7 @@ public struct InferenceStreamChunk : @unchecked Swift.Sendable {
   public var content: Swift.String?
   public var stop_reason: Swift.String?
   public var metrics: (any TheStageCore.InferenceMetrics)?
+  public var engine_error: Swift.String?
 }
 @_hasMissingDesignatedInitializers public class QlipModel {
   @objc deinit
@@ -1920,6 +1993,9 @@ public struct LLMGenerationConfig : Swift.Sendable {
   public var enable_thinking: Swift.Bool
   public var stop_sequences: [Swift.String]
   public var speculative_decoding: Swift.Bool?
+  public var thinking_budget: Swift.Int?
+  public var soft_end_tokens: Swift.Int
+  public var prefix_reuse: Swift.Bool?
   @available(*, deprecated, message: "Use sampling.temperature")
   public var temperature: Swift.Float {
     get
@@ -1966,12 +2042,14 @@ public struct LLMResult : TheStageCore.InferenceResult, Swift.Sendable {
   public let decode_step_count: Swift.Int
   public let decode_forward_seconds: Swift.Double
   public let decode_predict_count: Swift.Int
+  public let reused_prompt_tokens: Swift.Int
   public let stop_reason: Swift.String
+  public let engine_error: Swift.String?
   public let encode_seconds: Swift.Double?
   public let tool_calls: [TheStageCore.ToolCall]
   public let thinking: Swift.String?
   public let final_text: Swift.String
-  public init(text: Swift.String, prompt_tokens: Swift.Int, generated_tokens: Swift.Int, prefill_seconds: Swift.Double, decode_seconds: Swift.Double, decode_step_count: Swift.Int = 0, decode_forward_seconds: Swift.Double = 0, decode_predict_count: Swift.Int = 0, stop_reason: Swift.String, tool_calls: [TheStageCore.ToolCall] = [], thinking: Swift.String? = nil, final_text: Swift.String? = nil, encode_seconds: Swift.Double? = nil)
+  public init(text: Swift.String, prompt_tokens: Swift.Int, generated_tokens: Swift.Int, prefill_seconds: Swift.Double, decode_seconds: Swift.Double, decode_step_count: Swift.Int = 0, decode_forward_seconds: Swift.Double = 0, decode_predict_count: Swift.Int = 0, reused_prompt_tokens: Swift.Int = 0, stop_reason: Swift.String, engine_error: Swift.String? = nil, tool_calls: [TheStageCore.ToolCall] = [], thinking: Swift.String? = nil, final_text: Swift.String? = nil, encode_seconds: Swift.Double? = nil)
   public var tokens_per_second: Swift.Double {
     get
   }
@@ -2014,6 +2092,7 @@ public struct LLMStreamChunk : Swift.Sendable {
   public let tokens_per_second: Swift.Double?
   public let total_seconds: Swift.Double?
   public let stop_reason: Swift.String?
+  public var engine_error: Swift.String?
 }
 public enum DefaultTools {
   public static let voice_system_prompt: Swift.String
@@ -2086,7 +2165,7 @@ public enum LLMStreamEvent : Swift.Sendable {
   case tool_call(TheStageCore.ToolCall)
   case tool_round(assistant_raw: Swift.String)
   case tool_result(name: Swift.String, content: Swift.String)
-  case final(stop_reason: Swift.String?, prompt_tokens: Swift.Int?, generated_tokens: Swift.Int?, tokens_per_second: Swift.Double?, total_seconds: Swift.Double?, raw_text: Swift.String?, metrics: (any TheStageCore.InferenceMetrics)?)
+  case final(stop_reason: Swift.String?, prompt_tokens: Swift.Int?, generated_tokens: Swift.Int?, tokens_per_second: Swift.Double?, total_seconds: Swift.Double?, raw_text: Swift.String?, metrics: (any TheStageCore.InferenceMetrics)?, engine_error: Swift.String? = nil)
 }
 public struct Tool : Swift.Sendable {
   public typealias Handler = @Sendable (TheStageCore.ToolCall) async throws -> Swift.String
@@ -2215,6 +2294,18 @@ public struct MapToolExecutor : TheStageCore.ToolExecutor, Swift.Sendable {
   public init(tools: [TheStageCore.Tool], on_unknown: TheStageCore.MapToolExecutor.Handler? = nil)
   public func execute(_ call: TheStageCore.ToolCall) async throws -> Swift.String
 }
+public enum ToolLeadIn {
+  public static let argument: Swift.String
+  public static let description: Swift.String
+  public static func line(for call: TheStageCore.ToolCall) -> Swift.String?
+  public static func arguments(of call: TheStageCore.ToolCall) -> [Swift.String : Any]
+}
+extension TheStageCore.Tool {
+  public func with_lead_in() -> TheStageCore.Tool
+}
+extension Swift.Array where Element == TheStageCore.Tool {
+  public func with_lead_in(_ names: Swift.Set<Swift.String>) -> [TheStageCore.Tool]
+}
 @_hasMissingDesignatedInitializers final public class TSLLM : TheStageCore.BasePipeline {
   final public let chat_template: TheStageCore.ChatTemplate
   final public let default_system_prompt: Swift.String
@@ -2241,6 +2332,10 @@ public struct MapToolExecutor : TheStageCore.ToolExecutor, Swift.Sendable {
   final public func count_tokens(_ text: Swift.String) -> Swift.Int
   final public func release()
   final public var last_prefill_seconds: Swift.Double {
+    get
+  }
+  final public var prefix_reuse_enabled: Swift.Bool
+  final public var last_reused_prompt_tokens: Swift.Int {
     get
   }
   final public var last_decode_seconds: Swift.Double {
@@ -2286,6 +2381,19 @@ extension TheStageCore.TSLLM {
   final public var generation_diagnostic_error: Swift.String? {
     get
   }
+}
+public struct TSBackgroundDownloads : Swift.Sendable, Swift.Equatable {
+  public var session_identifier: Swift.String
+  public var allows_cellular: Swift.Bool
+  public init(session_identifier: Swift.String, allows_cellular: Swift.Bool = true)
+  public static func == (a: TheStageCore.TSBackgroundDownloads, b: TheStageCore.TSBackgroundDownloads) -> Swift.Bool
+}
+public struct TSPendingDownload : Swift.Sendable, Swift.Equatable {
+  public let repo_id: Swift.String
+  public let revision: Swift.String
+  public let fraction: Swift.Double
+  public init(repo_id: Swift.String, revision: Swift.String, fraction: Swift.Double)
+  public static func == (a: TheStageCore.TSPendingDownload, b: TheStageCore.TSPendingDownload) -> Swift.Bool
 }
 public enum RepairAction : Swift.String, Swift.Sendable {
   case report
@@ -2465,6 +2573,7 @@ public enum TSSpecializationHealth : Swift.Sendable, Swift.Equatable {
 }
 extension TheStageCore.TheStageAI {
   @_Concurrency.MainActor final public func specialization_health(for requests: [TheStageCore.TSModelStartRequest] = []) async throws -> TheStageCore.TSSpecializationHealth
+  nonisolated public static func is_pack_compiled(engines_path: Swift.String, revision: Swift.String? = nil) -> Swift.Bool
 }
 extension TheStageCore.TheStageAI {
   @discardableResult
@@ -2576,7 +2685,14 @@ extension TheStageCore.TSModelStartRequest : @unchecked Swift.Sendable {
   @_Concurrency.MainActor final public func initialize(api_token: Swift.String, hf_token: Swift.String?) async throws
   @_Concurrency.MainActor final public func initialize(api_token: Swift.String) async throws
   @objc deinit
-  @_Concurrency.MainActor public static func handleBackgroundURLSession(completionHandler: @escaping () -> Swift.Void)
+  nonisolated public static var background_downloads: TheStageCore.TSBackgroundDownloads? {
+    get
+    set
+  }
+  nonisolated public static func handleBackgroundURLSession(identifier: Swift.String, completionHandler: @escaping () -> Swift.Void)
+  nonisolated public static func handleBackgroundURLSession(completionHandler: @escaping () -> Swift.Void)
+  nonisolated final public func pending_downloads() async -> [TheStageCore.TSPendingDownload]
+  nonisolated final public func cancel_download(repo_id: Swift.String) async
   @_Concurrency.MainActor final public func start_model(model_name: Swift.String, engines_path: Swift.String, model_type: Swift.String? = nil, device: Swift.String = "npu", devices: [Swift.String : Swift.String]? = nil, config: [Swift.String : Any]? = nil, phonemizer: (any TheStageCore.Phonemizer)? = nil, normaliser: (any TheStageCore.TextNormaliser)? = nil, revision: Swift.String? = nil, eviction_priority: TheStageCore.ModelEvictionPriority = .NORMAL, owner: Swift.String? = nil, on_load_progress: TheStageCore.LoadProgressHandler? = nil) async throws -> TheStageCore.ModelStatus
   @_Concurrency.MainActor final public func start_model<P>(_ type: P.Type, model_name: Swift.String, engines_path: Swift.String, device: Swift.String = "npu", devices: [Swift.String : Swift.String]? = nil, config: [Swift.String : Any]? = nil, revision: Swift.String? = nil, model_type: Swift.String? = nil, eviction_priority: TheStageCore.ModelEvictionPriority = .NORMAL, owner: Swift.String? = nil, on_load_progress: TheStageCore.LoadProgressHandler? = nil) async throws -> P
   @_Concurrency.MainActor final public func component_owner(model_name: Swift.String) throws -> any TheStageCore.ModelComponentControlling
@@ -2715,6 +2831,7 @@ final public class CoreMLSampler : TheStageCore.Seq2SeqTokenSampler, @unchecked 
   final public let repetition_penalty: Swift.Float
   final public var suppress_tokens: Swift.Set<Swift.Int>
   final public let begin_suppress_tokens: Swift.Set<Swift.Int>
+  final public var banned_tokens: Swift.Set<Swift.Int>
   final public var last_greedy_token_id: Swift.Int {
     get
   }
@@ -2779,6 +2896,7 @@ public struct GenerationExecutionOptions : Swift.Codable, Swift.Equatable, Swift
   public var context: TheStageCore.DrafterContextPolicy
   public var schedule: TheStageCore.GenerationSchedule
   public var asynchronous_target_commit: Swift.Bool?
+  public var prefix_reuse: Swift.Bool
   public init(context: TheStageCore.DrafterContextPolicy = .EXACT, schedule: TheStageCore.GenerationSchedule = .AUTO, asynchronous_target_commit: Swift.Bool? = nil)
   public init(from decoder: any Swift.Decoder) throws
   public static func == (a: TheStageCore.GenerationExecutionOptions, b: TheStageCore.GenerationExecutionOptions) -> Swift.Bool
@@ -2822,6 +2940,7 @@ public struct GenerateConfig : Swift.Sendable {
   public var eos_token_id: Swift.Int?
   public var stop_token_ids: Swift.Set<Swift.Int>
   public var begin_suppress_token_ids: Swift.Set<Swift.Int>
+  public var banned_token_ids: Swift.Set<Swift.Int>
   public var seed: Swift.UInt64?
   public var sampling: TheStageCore.SamplingParams
   public var execution: TheStageCore.GenerationExecutionOptions
@@ -3727,6 +3846,7 @@ final public class ASREngine : @unchecked Swift.Sendable {
   final public var capabilities: TheStageCore.ASRCapabilitySet {
     get
   }
+  final public func keyword_fit(_ keywords: [Swift.String]) -> TheStageCore.ASRKeywordFit
   final public var sample_rate: Swift.Int {
     get
   }
@@ -3929,6 +4049,7 @@ public struct TurnConfig : Swift.Sendable {
   public var continuous: Swift.Bool
   public var asr_silence_hangover_ms: Swift.Int?
   public var continuous_hangover_ms: Swift.Int
+  public var idle_commit_ms: Swift.Int?
   public init()
 }
 public struct VADNodeConfig : Swift.Sendable {
@@ -3985,7 +4106,8 @@ public struct AgentResponse : Swift.Sendable {
   public let text: Swift.String
   public let reason: TheStageCore.EndReason
   public let spoken_text: Swift.String?
-  public init(text: Swift.String, reason: TheStageCore.EndReason, spoken_text: Swift.String? = nil)
+  public let thinking: Swift.String?
+  public init(text: Swift.String, reason: TheStageCore.EndReason, spoken_text: Swift.String? = nil, thinking: Swift.String? = nil)
 }
 public struct AgentToolResult : Swift.Sendable {
   public let name: Swift.String
@@ -4281,6 +4403,7 @@ public struct TSAgentConfig : @unchecked Swift.Sendable {
   public var turn_window_ms: Swift.Int
   public var turn_min_speech_ms: Swift.Int
   public var turn_asr_silence_hangover_ms: Swift.Int?
+  public var turn_idle_commit_ms: Swift.Int?
   public var asr_streaming: Swift.Bool
   public var asr_partial_interval_ms: Swift.Int {
     get
@@ -4476,6 +4599,10 @@ public protocol TurnDetectorAgent : Swift.Sendable {
 public protocol ASRAgent : Swift.Sendable {
   var sample_rate: Swift.Double { get }
   func transcribe(_ audio: [Swift.Float], language: Swift.String) async -> Swift.String?
+  func transcribe(_ audio: [Swift.Float], generation: TheStageCore.ASRGenerationConfig) async -> Swift.String?
+}
+extension TheStageCore.ASRAgent {
+  public func transcribe(_ audio: [Swift.Float], generation: TheStageCore.ASRGenerationConfig) async -> Swift.String?
 }
 public protocol ASRStreamingSession : Swift.Sendable {
   var partials: _Concurrency.AsyncStream<Swift.String> { get }
@@ -4539,6 +4666,7 @@ final public class TSASRAgent : TheStageCore.ASRAgent, @unchecked Swift.Sendable
   final public let sample_rate: Swift.Double
   public init(model_name: Swift.String = "stt", sample_rate: Swift.Double = 16000)
   final public func transcribe(_ audio: [Swift.Float], language: Swift.String) async -> Swift.String?
+  final public func transcribe(_ audio: [Swift.Float], generation: TheStageCore.ASRGenerationConfig) async -> Swift.String?
   @objc deinit
 }
 final public class TSTTSAgent : TheStageCore.TTSAgent, @unchecked Swift.Sendable {
@@ -4726,9 +4854,14 @@ extension TheStageCore.TSLLMProvider {
   public func respond_once(messages: [TheStageCore.AgentMessage], config: TheStageCore.LLMRequestConfig) -> _Concurrency.AsyncStream<TheStageCore.LLMStreamEvent>
 }
 final public class TSLocalLLMProvider : TheStageCore.TSLLMProvider, @unchecked Swift.Sendable {
+  final public var thinking_budget: Swift.Int?
   final public var chat_session: TheStageCore.TSChatSession? {
     get
   }
+  final public var context_tokens: Swift.Int? {
+    get
+  }
+  final public func summarise_conversation() async -> TheStageCore.TSChatSummary?
   final public var model_path: Swift.String {
     get
   }
@@ -4741,9 +4874,12 @@ final public class TSLocalLLMProvider : TheStageCore.TSLLMProvider, @unchecked S
   final public var revision: Swift.String? {
     get
   }
+  final public var thinking: Swift.Bool {
+    get
+  }
   public init(model_path: Swift.String, engines_path: Swift.String? = nil, model_type: Swift.String? = nil, revision: Swift.String? = nil, tools: [TheStageCore.Tool] = [], system_prompt: Swift.String? = nil, memory: TheStageCore.TSChatMemoryKind = .SLIDING(
             max_turns: TSSlidingWindowMemory.product_max_turns
-        ))
+        ), thinking: Swift.Bool = false)
   final public func respond(messages: [TheStageCore.AgentMessage], config: TheStageCore.LLMRequestConfig) -> _Concurrency.AsyncStream<TheStageCore.LLMStreamEvent>
   final public func respond_once(messages: [TheStageCore.AgentMessage], config: TheStageCore.LLMRequestConfig) -> _Concurrency.AsyncStream<TheStageCore.LLMStreamEvent>
   @objc deinit
@@ -4878,6 +5014,9 @@ extension TheStageCore.ASRTextContext : Swift.RawRepresentable {}
 extension TheStageCore.ASREndpointCommit : Swift.Equatable {}
 extension TheStageCore.ASREndpointCommit : Swift.Hashable {}
 extension TheStageCore.ASREndpointCommit : Swift.RawRepresentable {}
+extension TheStageCore.ASRTranscriptMode : Swift.Equatable {}
+extension TheStageCore.ASRTranscriptMode : Swift.Hashable {}
+extension TheStageCore.ASRTranscriptMode : Swift.RawRepresentable {}
 extension TheStageCore.ASRProcessingErrorCode : Swift.Equatable {}
 extension TheStageCore.ASRProcessingErrorCode : Swift.Hashable {}
 extension TheStageCore.ASRProcessingErrorCode : Swift.RawRepresentable {}

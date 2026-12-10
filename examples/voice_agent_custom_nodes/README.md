@@ -1,7 +1,7 @@
 # voice_agent_custom_nodes
 
 Flutter demo for **custom voice-agent nodes** on TheStage Apple SDK
-**`1.6.0`**.
+**`1.6.3`**.
 
 Shows how to attach host-owned nodes (`extraNodes`), caption images with
 an ephemeral VLM, tune sample rates / AEC, and park resident models
@@ -9,8 +9,8 @@ around a quiet-state burst.
 
 | | |
 | --- | --- |
-| Example version | **`1.6.0`** (see [`VERSION`](./VERSION)) |
-| SDK pin | Flutter plugin `ref: 1.6.0` |
+| Example version | **`1.6.3`** (see [`VERSION`](./VERSION)) |
+| SDK pin | Flutter plugin `ref: 1.6.3` |
 | Platforms | Physical iPhone, **iOS 18+** |
 
 ## What it demonstrates

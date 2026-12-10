@@ -242,7 +242,7 @@ extension LLMRoutes {
                                 generated_tokens: chunk.generated_tokens,
                                 tokens_per_second: chunk.tokens_per_second,
                                 total_seconds: chunk.total_seconds, raw_text: raw,
-                                metrics: nil))
+                                metrics: nil, engine_error: chunk.engine_error))
                     }
                 }
                 continuation.finish()

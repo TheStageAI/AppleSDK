@@ -55,7 +55,7 @@ whether they can reason before answering.
 | LFM2.5-230M | `TheStageAI/LFM2.5-230M` | 230M | NPU | v1.6 |
 | LFM2.5-350M | `TheStageAI/LFM2.5-350M` | 350M | NPU | v1.6 |
 | LFM2.5-1.2B | `TheStageAI/LFM2.5-1.2B` | 1.2B | NPU | v1.6 |
-| LFM3-1.7B | `TheStageAI/LFM3-1.7B` | 1.7B | NPU | v1.6 |
+| LFM3-1.7B | `TheStageAI/LFM3-1.7B` | 1.7B | NPU | v1.6.1 |
 | Gemma3-1B | `TheStageAI/gemma-3-1b-it` | 1B | NPU | v1.6 |
 
 | Feature | Qwen3-0.6B | LFM2.5-230M | LFM2.5-350M | LFM2.5-1.2B | LFM3-1.7B | Gemma3-1B |
@@ -430,7 +430,8 @@ final extracted = TheStageFlutterSDK.infer_stream(
 | `history` | The messages the model will see next. Read-only view. |
 | `clear()` | New conversation, same model. |
 | `cancel_in_flight()` | Stop the current reply — the user tapped "stop". |
-| `memory: .SLIDING(max_turns:)` | How many user-led turns are kept. Older ones drop off; the system prompt never does. |
+| `memory: .SLIDING(max_turns:)` | The most user-led turns kept. When the limit is passed, the oldest third drops off together; the system prompt never does. |
+| `tool_result_max_chars` | The longest tool result, in characters, that later turns keep. `nil` (default) keeps every result whole. |
 
 > [!NOTE]
 > There is no role argument on a session — you send **user** text; the
@@ -594,7 +595,7 @@ let result = llm.infer(prompt: prompt, config: config)
 result.text
 // the reply with thinking and tool markup removed
 result.final_text
-// "eos" | "max_new_tokens" | "stop_sequence" | "engine_error"
+// "eos" | "max_new_tokens" | "stop_sequence" | "cancelled" | "engine_error"
 result.stop_reason
 result.tokens_per_second
 // seconds
@@ -631,7 +632,7 @@ r['time_to_first_token'];
 | `final_text` | `final_text` | Reply with `<think>` and tool markup stripped. Show this. |
 | `thinking` | `thinking` | The reasoning prelude, when thinking was on. |
 | `tool_calls` | `tool_calls` | `[ToolCall]` — `name`, `arguments`. Batch only. |
-| `stop_reason` | `stop_reason` | `eos` = finished naturally; `max_new_tokens` = cut off; `stop_sequence` = hit a stop string; `engine_error` = the model could not run on this device (for example a long-context part failed to load); the text holds what was generated before. |
+| `stop_reason` | `stop_reason` | `eos` = finished naturally; `max_new_tokens` = cut off; `stop_sequence` = hit a stop string; `cancelled` = the task that made the request was cancelled (the text holds what was generated before; a second request on a busy model waits for the first, and one cancelled while it waits returns empty); `engine_error` = the model could not run on this device (for example a long-context part failed to load); the text holds what was generated before. |
 | `prompt_tokens` / `generated_tokens` | same | Sizes, for budgeting the context window. |
 | `time_to_first_token` / `tokens_per_second` | same | Latency and speed. |
 
@@ -863,8 +864,10 @@ stopButton.onPressed = () => sub.cancel();
 **Solution — what to use**
 
 - `chat_session(memory: .SLIDING(max_turns:))` — the session drops the
-  oldest exchanges first; the system prompt is re-injected every turn
-  and never drops.
+  oldest exchanges first, a third of the limit at a time, so replies stay
+  fast between drops; the system prompt is re-injected every turn and
+  never drops. `.CUSTOM(TSSlidingWindowMemory(max_turns:trim_turns:))`
+  sets how many drop together.
 - `session.system_prompt` — where durable facts live (name,
   preferences), not in history.
 - `session.clear()` — new topic, same loaded model.

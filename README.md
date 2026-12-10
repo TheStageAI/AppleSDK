@@ -17,7 +17,7 @@ device** — there is no server in the hot path.
 
 | | |
 | --- | --- |
-| Version | **`1.6.0`** (pin this tag / SwiftPM `exact:`) |
+| Version | **`1.6.3`** (pin this tag / SwiftPM `exact:`) |
 | Checksums | [`RELEASE.md`](./RELEASE.md) — binary sha256 and the pinned model packs |
 | Platforms | iOS **18+**, macOS **15+**, Apple Silicon only |
 | Surfaces | Native Swift (`TheStageSDK`) · Flutter plugin (iOS) · Python (`thestage_sdk`, macOS) |
@@ -130,7 +130,7 @@ when something breaks.
 touch. Hard rules:
 
 1. Always `initialize` **before** any pipeline / `start_model`.
-2. Pin the SDK to tag **`1.6.0`** (do not float `from:`).
+2. Pin the SDK to tag **`1.6.3`** (do not float `from:`).
 3. Pass HF repo ids like `"TheStageAI/Qwen3-0.6B"` — omit `revision` unless
    you intentionally override (defaults track this SDK line).
 4. Audio is **mono `Float` / `Float32List` in `[-1.0, 1.0]`** — never
@@ -188,7 +188,7 @@ initialize (online) ──► start_model / Pipeline(...) ──► infer / infe
 ## Capabilities & model fleet
 
 Everything below is the production fleet of SDK
-**`1.6.0`**; the revision of each pack is pinned by the SDK
+**`1.6.3`**; the revision of each pack is pinned by the SDK
 and listed in [`RELEASE.md`](./RELEASE.md). Pass the HF id as `engines_path`
 (or construct the typed pipeline with the same string).
 
@@ -307,7 +307,7 @@ Xcode → **File → Add Package Dependencies…** → this repo URL → product
 ```swift
 .package(
     url: "https://github.com/TheStageAI/AppleSDK.git",
-    exact: Version(1, 6, 0)
+    exact: Version(1, 6, 3)
 )
 ```
 
@@ -346,7 +346,7 @@ dependencies:
     git:
       url: https://github.com/TheStageAI/AppleSDK.git
       path: plugin/thestage_apple_sdk
-      ref: 1.6.0
+      ref: 1.6.3
 ```
 
 ```bash
@@ -395,7 +395,7 @@ path to a working UI: copy an `examples/` app.
 
 ### Revisions
 
-Omit `revision:` in normal apps. SDK **`1.6.0`** pins the revision of every model
+Omit `revision:` in normal apps. SDK **`1.6.3`** pins the revision of every model
 ([`RELEASE.md`](./RELEASE.md)). Override only when
 you intentionally pin an older engine tag.
 
@@ -479,7 +479,7 @@ Optional `on_load_progress` (Swift) / `TheStageFlutterSDK.on_progress`
 
 ## Troubleshooting
 
-### Known issues (1.6.0)
+### Known issues
 
 - **Voice tool-call streaming / parsing:** filler text and tool-call markup
   can appear interleaved on the same stream, so TTS may start speaking while
@@ -496,9 +496,9 @@ Optional `on_load_progress` (Swift) / `TheStageFlutterSDK.on_progress`
 | First infer very slow | HF download | Wait for `ready`; later runs use cache |
 | Flutter audio glitches / NaNs | `Float64List` or wrong rate | Use `Float32List`; match table above |
 | TTS / ASR “wrong” model type | Bundle auto-route | Pass the correct HF repo; see tts.md |
-| SwiftPM / plugin resolve fails | Floating version | Pin `exact:` / `ref: 1.6.0` |
+| SwiftPM / plugin resolve fails | Floating version | Pin `exact:` / `ref: 1.6.3` |
 | Voice agent never commits turn | Thresholds / mode | See smart-turn knobs in voice_agent.md |
-| Tool call + spoken filler overlap / odd parse | Known streaming gap this release | See [Known issues](#known-issues-160); fix planned next release |
+| Tool call + spoken filler overlap / odd parse | Known streaming gap this release | See [Known issues](#known-issues); fix planned next release |
 
 ---
 

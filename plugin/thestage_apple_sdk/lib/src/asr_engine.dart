@@ -49,6 +49,7 @@ class ASRGenerationConfig {
     'return_tokens',
     'text_context',
     'context_text',
+    'keywords',
     'decoder_prefix_text',
     'language_detection',
     'overlap',
@@ -60,6 +61,12 @@ class ASRGenerationConfig {
   final bool return_tokens;
   final ASRTextContext text_context;
   final String context_text;
+
+  /// Words and names the model should spell as written when it hears them.
+  /// Sent with every window and every streaming pass, in front of any
+  /// [context_text]. Order is priority: entries that do not fit the prompt
+  /// are dropped from the end.
+  final List<String> keywords;
   final bool language_detection;
   final double overlap;
 
@@ -70,6 +77,7 @@ class ASRGenerationConfig {
     this.return_tokens = false,
     this.text_context = ASRTextContext.NONE,
     this.context_text = '',
+    this.keywords = const [],
     this.language_detection = false,
     this.overlap = 0.2,
   });
@@ -81,6 +89,7 @@ class ASRGenerationConfig {
         'return_tokens': return_tokens,
         'text_context': text_context.name,
         'context_text': context_text,
+        if (keywords.isNotEmpty) 'keywords': keywords,
         'language_detection': language_detection,
         'overlap': overlap,
       };

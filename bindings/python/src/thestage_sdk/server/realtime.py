@@ -218,6 +218,7 @@ class TranscriptionSession:
             vad=config.vad or "TheStageAI/silero-vad",
             language=self.language,
             turn_detector=config.turn_detector,
+            turn_end_mode="dnn" if config.turn_detector else None,
             asr_streaming_config=ASRStreamingConfig(algorithm=config.streaming_algorithm),
             audio=audio,
         )

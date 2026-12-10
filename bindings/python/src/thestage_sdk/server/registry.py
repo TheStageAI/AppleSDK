@@ -104,7 +104,8 @@ class ServerConfig:
         Realtime commit policy (``ASRStreamingConfig.algorithm``); ``None`` keeps
         the recogniser pack's. Default ``"THESTAGE_V5_5"``.
     turn_detector: str or None
-        Realtime turn detector repo; V5.5 needs it. ``None`` ends turns on silence.
+        Realtime turn detector repo: a session then ends a turn when the model
+        judges the utterance finished. ``None`` (the default) ends turns on silence.
     audio: TSAudioConfig
         Canceller for realtime sessions that capture the Mac's microphone.
     api_key: str or None
@@ -132,7 +133,7 @@ class ServerConfig:
     tts_language: str | None = None
     vad: str | None = "TheStageAI/silero-vad"
     streaming_algorithm: str | None = "THESTAGE_V5_5"
-    turn_detector: str | None = "TheStageAI/smart-turn-v3"
+    turn_detector: str | None = None
     audio: TSAudioConfig = field(default_factory=TSAudioConfig)
     api_key: str | None = None
     allow_any_model: bool = True

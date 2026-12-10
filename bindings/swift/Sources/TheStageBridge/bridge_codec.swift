@@ -74,6 +74,7 @@ enum BridgeCodec {
             if let v = chunk.tokens_per_second { out["tokens_per_second"] = v }
             if let v = chunk.total_seconds { out["total_seconds"] = v }
             if let v = chunk.stop_reason { out["stop_reason"] = v }
+            if let v = chunk.engine_error { out["engine_error"] = v }
         }
         return out
     }
@@ -91,7 +92,9 @@ enum BridgeCodec {
         case .tool_round(let raw): return ("tool_round", ["assistant_raw": raw])
         case .tool_result(let name, let content):
             return ("tool_result", ["name": name, "content": content])
-        case .final(let stop, let prompt, let generated, let tps, let total, let raw, _):
+        case .final(
+            let stop, let prompt, let generated, let tps, let total, let raw, _, let error
+        ):
             var out: [String: Any] = [:]
             if let stop { out["stop_reason"] = stop }
             if let prompt { out["prompt_tokens"] = prompt }
@@ -99,6 +102,7 @@ enum BridgeCodec {
             if let tps { out["tokens_per_second"] = tps }
             if let total { out["total_seconds"] = total }
             if let raw { out["raw_text"] = raw }
+            if let error { out["engine_error"] = error }
             return ("final", out)
         @unknown default:
             return ("unknown", [:])

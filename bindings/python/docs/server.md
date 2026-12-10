@@ -46,7 +46,7 @@ thestage-sdk serve \
     --vad TheStageAI/silero-vad \               # cuts files in silence; "none" = fixed cuts
     --aec webrtc \                              # canceller for sessions capturing the mic
     --streaming-algorithm THESTAGE_V5_5 \       # realtime commit policy; "pack" = the model's
-    --turn-detector TheStageAI/smart-turn-v3 \  # realtime turn model; "none" (not with V5.5)
+    --turn-detector none \                      # realtime turns end on silence; or a turn model repo
     --only-configured-models \                  # refuse other TheStageAI repos
     --host 127.0.0.1 --port 8000 \
     --api-key secret \                          # required off localhost; or THESTAGE_SERVER_API_KEY
@@ -181,7 +181,7 @@ Audio is sent as the model makes it, whatever the format: the response body stre
 ## Realtime transcription (WebSocket)
 
 `ws://127.0.0.1:8000/v1/realtime?intent=transcription` speaks OpenAI's Realtime
-transcription events over the SDK's live engine (VAD, streaming recognition, SmartTurn).
+transcription events over the SDK's live engine (VAD, streaming recognition).
 
 Client events:
 

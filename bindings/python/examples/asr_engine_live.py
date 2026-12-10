@@ -56,10 +56,10 @@ async def main(args: argparse.Namespace) -> None:
     config = ts.TSAgentConfig(
         stt="TheStageAI/thewhisper-large-v3-turbo",
         vad="TheStageAI/silero-vad",
-        turn_detector="TheStageAI/smart-turn-v3",  # V5.5 ends turns with SmartTurn
+        turn_detector="TheStageAI/smart-turn-v3",  # used with turn_end_mode="dnn"
         language="auto",
         timestamps="WORD",
-        turn_end_mode=None,  # V5.5 picks "dnn"
+        turn_end_mode=None,  # "vad": a silence ends the turn
         turn_eot_threshold=None,  # V5.5: 0.95
         turn_pause_trigger_ms=None,  # SDK default: 256
         asr_streaming_config=ts.ASRStreamingConfig(algorithm="THESTAGE_V5_5"),

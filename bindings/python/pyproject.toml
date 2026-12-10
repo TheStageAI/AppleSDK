@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "thestage_sdk"
-version = "1.6.0"
+version = "1.6.3"
 description = "TheStage on-device AI SDK for Python on Apple Silicon Macs: LLM chat, speech recognition, text to speech and the voice agent, running natively."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -29,7 +29,6 @@ async def main(device) -> None:
     await initialize()
     engine = await ts.ASREngine.create(
         ts.TSAgentConfig(
-            turn_detector="TheStageAI/smart-turn-v3",
             asr_streaming_config=ts.ASRStreamingConfig(algorithm="THESTAGE_V5_5"),
             audio=ts.TSAudioConfig(source="push"),
         )

@@ -942,8 +942,8 @@ class ASRStreamingConfig:
     Attributes
     ----------
     algorithm: str or None
-        The commit policy, by its SDK name: ``"THESTAGE_V5_5"`` (V5 with the VAD
-        energy hold and SmartTurn; needs ``TSAgentConfig.turn_detector``),
+        The commit policy, by its SDK name: ``"THESTAGE_V5_5"`` (V5 with faster
+        commits and the VAD energy hold),
         ``"THESTAGE_V5"``, ``"THESTAGE_V6"`` or ``"NAIVE"``. Default is ``None``, the
         recogniser pack's own.
     """
@@ -1225,16 +1225,15 @@ class TSAgentConfig:
     vad: str
         The voice activity detector's repo id.
     turn_detector: str or None
-        The turn detector's repo id (``"TheStageAI/smart-turn-v3"``); V5.5 and
-        ``turn_end_mode="dnn"`` need it.
+        The turn detector's repo id (``"TheStageAI/smart-turn-v3"``);
+        ``turn_end_mode="dnn"`` needs it.
     language: str
         ``"auto"`` or a language code.
     timestamps: str
         ``"WORD"`` or ``"NONE"``.
     turn_end_mode: str or None
         ``"vad"`` (a silence ends the turn; the SDK default), ``"dnn"`` (the turn
-        detector decides at a pause) or ``"none"`` (one continuous turn). V5.5 picks
-        ``"dnn"`` itself.
+        detector decides at a pause) or ``"none"`` (one continuous turn).
     turn_eot_threshold: float or None
         The turn detector's end-of-turn threshold (V5.5: 0.95).
     turn_pause_trigger_ms: int or None

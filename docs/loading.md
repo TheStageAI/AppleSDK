@@ -35,7 +35,7 @@ Here we will cover the following topics:
 
 - [What a load costs](#what-a-load-costs): the three steps, where each is cached, what survives.
 - [Quick start](#quick-start): a known set of models, ready in one call.
-- [Download ahead, in parallel](#download-ahead-in-parallel): prefetch every pack at once, show "downloaded" without loading.
+- [Download ahead, in parallel](#download-ahead-in-parallel): prefetch every pack at once, keep downloading in the background, show "downloaded" without loading.
 - [Compile ahead](#compile-ahead): the first load is the compile; run it on your schedule, one model at a time.
 - [Stay specialized](#stay-specialized): detect a purge, re-specialize on a charger.
 - [Memory and residency](#memory-and-residency): a running model is held by owners; what is loaded right now.
@@ -228,13 +228,103 @@ Rules the SDK keeps, so you do not have to:
 - **Disk is checked first.** Unpacking needs free space of twice the
   archive; otherwise the call throws `insufficientSpace` with the
   bytes needed, before any download.
-- **Downloads are in-process.** They run while your app is in the
-  foreground or holds a background mode of its own (audio, for
+- **Downloads are in-process by default.** They run while your app is
+  in the foreground or holds a background mode of its own (audio, for
   instance). If iOS suspends the app, the transfer pauses and resumes
   from where it stopped on the next call within 30 minutes; later than
   that the Hub link has expired and the pack restarts from zero.
-  `handleBackgroundURLSession` is kept for apps that still call it
-  and does nothing.
+  [Keep downloading in the background](#keep-downloading-in-the-background)
+  hands the transfer to the system instead.
+
+### Keep downloading in the background
+
+Opt in once at app start and the system runs pack downloads for your
+app: they continue while the app is suspended and after the system
+terminated it, and the app is relaunched in the background when one
+finishes. Every download call stays as it is.
+
+```swift
+import TheStageSDK
+import UIKit
+
+@main
+struct MyApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    init() {
+        // The same identifier on every launch: it is how the app finds
+        // the downloads an earlier launch started.
+        TheStageAI.background_downloads = TSBackgroundDownloads(
+            session_identifier: "com.example.myapp.packs",
+            allows_cellular: true
+        )
+    }
+
+    var body: some Scene { WindowGroup { ContentView() } }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        TheStageAI.handleBackgroundURLSession(
+            identifier: identifier,
+            completionHandler: completionHandler
+        )
+    }
+}
+```
+
+After a relaunch, ask what is still downloading and call
+`prefetch_engines` again for it: the call joins the running download
+(no second transfer) and reports its progress from where it is.
+
+```swift
+// [TSPendingDownload(repo_id: "TheStageAI/LFM2.5-350M",
+//                    revision: "main", fraction: 0.42)]
+let pending: [TSPendingDownload] =
+    await TheStageAI.shared.pending_downloads()
+
+for download in pending {
+    _ = try await TheStageAI.shared.prefetch_engines(
+        repo_id: download.repo_id,
+        model_type: nil,
+        revision: nil,
+        config: nil,
+        on_load_progress: { progress in
+            // progress.phase: .downloading, then .extracting
+        }
+    )
+}
+
+// The user pressed cancel. A call waiting on this download throws
+// CancellationError.
+await TheStageAI.shared.cancel_download(
+    repo_id: "TheStageAI/LFM2.5-350M"
+)
+```
+
+| Situation | What happens |
+|---|---|
+| App goes to the background or the phone is locked | the download continues |
+| The system terminates the suspended app | the download continues; the app is relaunched in the background when it ends |
+| The user removes the app in the app switcher | the system cancels the download; the next call starts it again |
+| The download finished while the app was not running | the archive is kept; the next `prefetch_engines` or load unpacks it without downloading |
+| No opt-in | in-process downloads, as before |
+
+Only the transfer runs in the background. Unpacking and the first
+compile need the app to run: the next call after the download does
+them.
+
+> [!NOTE]
+> - `pending_downloads()` lists transfers that are still running. A
+>   download that already finished is not in it, so also remember in
+>   your own storage which downloads the user started, and call
+>   `prefetch_engines` for those at launch.
+> - Background downloads work on macOS too; a Mac app is rarely
+>   suspended, so the default is usually enough there.
 
 ### Show "downloaded" without loading
 
@@ -247,6 +337,20 @@ while a download runs.
 let on_device = TheStageAI.is_pack_resident(
     engines_path: "TheStageAI/LFM2.5-350M"
 )
+```
+
+`is_pack_compiled` answers the next question: whether the pack's
+Neural Engine programs are on the device, so its next start is fast.
+It is `false` for a pack that was downloaded and never loaded, and
+after the system purged the programs. Also a read, with the same
+guarantees.
+
+```swift
+let ready = TheStageAI.is_pack_compiled(
+    engines_path: "TheStageAI/LFM2.5-350M",
+    revision: nil
+)
+// on_device && !ready: the first start will compile.
 ```
 
 > [!TIP]
